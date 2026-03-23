@@ -1,0 +1,131 @@
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: units
+// Document ID: unitId
+// Fields:
+//   - id: string (required)
+//   - name: string (required)
+//   - isActive: boolean (required)
+//   - createdAt: number (required)
+//
+// Collection: hods
+// Document ID: uid
+// Fields:
+//   - uid: string (required)
+//   - unitId: string (required)
+//   - name: string (required)
+//   - email: string (required)
+//   - phone: string (optional)
+//   - role: string (required) - super_admin, unit_admin, director, hod
+//   - isActive: boolean (required)
+//
+// Collection: duties, leaves, swaps, settings
+// All include unitId field for isolation.
+//
+// ===============================================================
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isSuperAdmin() {
+      return isAuthenticated() &&
+        (request.auth.token.email == "thinghiepvubep@gmail.com" && request.auth.token.email_verified == true);
+    }
+
+    function getUserData() {
+      return get(/databases/$(database)/documents/hods/$(request.auth.uid)).data;
+    }
+
+    function isUnitAdmin(unitId) {
+      let userData = getUserData();
+      return isAuthenticated() && (userData.role == 'unit_admin' || userData.role == 'super_admin') && userData.unitId == unitId;
+    }
+
+    function isDirector(unitId) {
+      let userData = getUserData();
+      return isAuthenticated() && (userData.role == 'director' || userData.role == 'unit_admin' || userData.role == 'super_admin') && userData.unitId == unitId;
+    }
+
+    function belongsToUnit(unitId) {
+      let userData = getUserData();
+      return isAuthenticated() && (userData.unitId == unitId || userData.role == 'super_admin');
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUnit(data) {
+      return data.id is string && data.name is string && data.isActive is bool;
+    }
+
+    function isValidHOD(data) {
+      return data.uid is string && data.unitId is string &&
+             data.name is string && data.name.size() > 0 &&
+             data.email is string &&
+             data.role in ['super_admin', 'unit_admin', 'director', 'hod'] &&
+             data.isActive is bool;
+    }
+
+    // ===============================================================
+    // Match Rules
+    // ===============================================================
+
+    match /units/{unitId} {
+      allow read: if isAuthenticated() && belongsToUnit(unitId);
+      allow create, update, delete: if isSuperAdmin();
+    }
+
+    match /hods/{uid} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && (isSuperAdmin() || (isUnitAdmin(request.resource.data.unitId) && request.resource.data.role != 'super_admin'));
+      allow update: if isAuthenticated() && (isSuperAdmin() || isOwner(uid) || (isUnitAdmin(resource.data.unitId) && request.resource.data.role != 'super_admin'));
+      allow delete: if isSuperAdmin() || (isAuthenticated() && isUnitAdmin(resource.data.unitId));
+    }
+
+    match /duties/{dutyId} {
+      allow read: if isAuthenticated() && belongsToUnit(resource.data.unitId);
+      allow create: if isAuthenticated() && isUnitAdmin(request.resource.data.unitId);
+      allow update: if isAuthenticated() && (isUnitAdmin(resource.data.unitId) || isDirector(resource.data.unitId) || (isOwner(resource.data.hodId) && belongsToUnit(resource.data.unitId)));
+      allow delete: if isAuthenticated() && isUnitAdmin(resource.data.unitId);
+    }
+
+    match /leaves/{leaveId} {
+      allow read: if isAuthenticated() && belongsToUnit(resource.data.unitId);
+      allow create: if isAuthenticated() && belongsToUnit(request.resource.data.unitId) && (isOwner(request.resource.data.hodId) || isUnitAdmin(request.resource.data.unitId));
+      allow update: if isAuthenticated() && belongsToUnit(resource.data.unitId) && (isUnitAdmin(resource.data.unitId) || isDirector(resource.data.unitId) || isOwner(resource.data.hodId));
+      allow delete: if isAuthenticated() && belongsToUnit(resource.data.unitId) && (isUnitAdmin(resource.data.unitId) || isOwner(resource.data.hodId));
+    }
+
+    match /swaps/{swapId} {
+      allow read: if isAuthenticated() && belongsToUnit(resource.data.unitId);
+      allow create: if isAuthenticated() && belongsToUnit(request.resource.data.unitId) && isOwner(request.resource.data.requesterId);
+      allow update: if isAuthenticated() && belongsToUnit(resource.data.unitId) && (isUnitAdmin(resource.data.unitId) || isDirector(resource.data.unitId) || isOwner(resource.data.targetId));
+      allow delete: if isAuthenticated() && belongsToUnit(resource.data.unitId) && (isUnitAdmin(resource.data.unitId) || isOwner(resource.data.requesterId));
+    }
+
+    match /settings/{unitId} {
+      allow read: if isAuthenticated() && belongsToUnit(unitId);
+      allow write: if isAuthenticated() && isUnitAdmin(unitId);
+    }
+
+    match /{path=**} {
+      allow read, write: if false;
+    }
+  }
+}

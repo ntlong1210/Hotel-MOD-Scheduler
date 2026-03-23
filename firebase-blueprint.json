@@ -1,0 +1,97 @@
+{
+  "entities": {
+    "Unit": {
+      "title": "Unit",
+      "description": "A hotel or business unit.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique ID" },
+        "name": { "type": "string", "description": "Name of the unit" },
+        "address": { "type": "string", "description": "Address" },
+        "isActive": { "type": "boolean", "description": "Whether the unit is active" },
+        "createdAt": { "type": "number", "description": "Timestamp" }
+      },
+      "required": ["id", "name", "isActive"]
+    },
+    "HOD": {
+      "title": "Head of Department",
+      "description": "Represents a person eligible for MOD duty.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "unitId": { "type": "string", "description": "ID of the unit" },
+        "name": { "type": "string", "description": "Full name" },
+        "email": { "type": "string", "description": "Email address" },
+        "phone": { "type": "string", "description": "Phone number" },
+        "department": { "type": "string", "description": "Department name" },
+        "role": { "type": "string", "enum": ["super_admin", "unit_admin", "director", "hod"], "description": "User role" },
+        "isActive": { "type": "boolean", "description": "Whether the HOD is currently in the duty rotation" },
+        "order": { "type": "number", "description": "Order in the current duty cycle" }
+      },
+      "required": ["uid", "unitId", "name", "email", "role", "isActive"]
+    },
+    "Duty": {
+      "title": "Duty Assignment",
+      "description": "A specific MOD duty assignment for a date.",
+      "type": "object",
+      "properties": {
+        "unitId": { "type": "string", "description": "ID of the unit" },
+        "date": { "type": "string", "format": "date", "description": "ISO date string (YYYY-MM-DD)" },
+        "hodId": { "type": "string", "description": "UID of the HOD assigned" },
+        "status": { "type": "string", "enum": ["pending", "confirmed", "rejected", "completed", "skipped"], "description": "Status of the duty" },
+        "notes": { "type": "string", "description": "Optional notes" },
+        "swapRequestId": { "type": "string", "description": "ID of an associated swap request" }
+      },
+      "required": ["unitId", "date", "hodId", "status"]
+    },
+    "Leave": {
+      "title": "Leave or Business Trip",
+      "description": "A period where an HOD is unavailable for duty.",
+      "type": "object",
+      "properties": {
+        "unitId": { "type": "string", "description": "ID of the unit" },
+        "hodId": { "type": "string", "description": "UID of the HOD" },
+        "startDate": { "type": "string", "format": "date", "description": "ISO date string" },
+        "endDate": { "type": "string", "format": "date", "description": "ISO date string" },
+        "type": { "type": "string", "enum": ["leave", "trip"], "description": "Type of absence" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"], "description": "Approval status" },
+        "reason": { "type": "string", "description": "Reason for absence" }
+      },
+      "required": ["unitId", "hodId", "startDate", "endDate", "type", "status"]
+    },
+    "SwapRequest": {
+      "title": "Swap Request",
+      "description": "A request to swap duty dates between two HODs.",
+      "type": "object",
+      "properties": {
+        "unitId": { "type": "string", "description": "ID of the unit" },
+        "requesterId": { "type": "string", "description": "UID of the HOD requesting the swap" },
+        "targetId": { "type": "string", "description": "UID of the HOD to swap with" },
+        "dutyId": { "type": "string", "description": "ID of the duty being swapped" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"], "description": "Approval status" },
+        "createdAt": { "type": "number", "description": "Timestamp of request" }
+      },
+      "required": ["unitId", "requesterId", "targetId", "dutyId", "status"]
+    },
+    "Setting": {
+      "title": "System Setting",
+      "description": "Configuration for a specific unit.",
+      "type": "object",
+      "properties": {
+        "unitId": { "type": "string", "description": "ID of the unit" },
+        "dutyDays": { "type": "array", "items": { "type": "number" }, "description": "Days of week for duty (0-6, 0=Sunday)" },
+        "holidays": { "type": "array", "items": { "type": "string" }, "description": "List of ISO dates (YYYY-MM-DD) to skip" },
+        "currentCycleIndex": { "type": "number", "description": "Index of the next HOD in the rotation" }
+      },
+      "required": ["unitId"]
+    }
+  },
+  "firestore": {
+    "/units/{unitId}": { "schema": "Unit", "description": "List of units" },
+    "/hods/{uid}": { "schema": "HOD", "description": "Global user profiles (mapping to units)" },
+    "/duties/{dutyId}": { "schema": "Duty", "description": "Duty assignments (filtered by unitId)" },
+    "/leaves/{leaveId}": { "schema": "Leave", "description": "Leave and trip records (filtered by unitId)" },
+    "/swaps/{swapId}": { "schema": "SwapRequest", "description": "Swap requests (filtered by unitId)" },
+    "/settings/{unitId}": { "schema": "Setting", "description": "Unit-specific settings" }
+  }
+}
