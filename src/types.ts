@@ -16,6 +16,8 @@ export interface HOD {
   unitId: string;
   name: string;
   email: string;
+  username?: string;
+  password?: string;
   phone?: string;
   department: string;
   role: Role;

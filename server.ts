@@ -2,82 +2,90 @@ import express from "express";
 import { createServer as createViteServer } from "vite";
 import path from "path";
 import { fileURLToPath } from "url";
-// import * as admin from "firebase-admin";
+import * as admin from "firebase-admin";
 import { format, addDays } from "date-fns";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-/*
 if (!admin.apps.length) {
-  admin.initializeApp({
-    projectId: process.env.FIREBASE_PROJECT_ID || "gen-lang-client-0966440230",
-  });
+  const serviceAccount = process.env.FIREBASE_SERVICE_ACCOUNT;
+  if (serviceAccount) {
+    admin.initializeApp({
+      credential: admin.credential.cert(JSON.parse(serviceAccount)),
+    });
+  } else {
+    admin.initializeApp({
+      projectId: process.env.FIREBASE_PROJECT_ID || "ais-dev-nc3cog3alefe5wkdmy367d",
+    });
+  }
 }
 
+const auth = admin.auth();
 const db = admin.firestore();
-*/
 
-async function startServer() {
+const app = express();
+app.use(express.json());
+
+// API Routes
+app.get("/api/health", (req, res) => {
+  res.json({ status: "ok" });
+});
+
+// API to create user
+app.post("/api/users/create", async (req, res) => {
+  const { username, password, email, displayName } = req.body;
   try {
-    const app = express();
-    const PORT = 3000;
-
-  app.use(express.json());
-
-  // API Routes
-  app.get("/api/health", (req, res) => {
-    console.log("Health check requested");
-    res.json({ status: "ok" });
-  });
-
-  // API to generate schedule
-  app.post("/api/schedule/generate", async (req, res) => {
-    // ... logic already implemented in frontend for now, but can be moved here
-    res.json({ message: "Schedule generated successfully" });
-  });
-
-  // Placeholder for cron job to send email reminders
-  // In a real production environment, you would use a scheduler like node-cron
-  // to check for duties starting in 24h and send emails using nodemailer or SendGrid.
-  /*
-  setInterval(async () => {
-    const tomorrow = format(addDays(new Date(), 1), 'yyyy-MM-dd');
-    const dutiesSnap = await db.collection('duties').where('date', '==', tomorrow).get();
-    dutiesSnap.forEach(async (doc) => {
-      const duty = doc.data();
-      const hodSnap = await db.collection('hods').doc(duty.hodId).get();
-      const hod = hodSnap.data();
-      // sendEmail(hod.email, "Nhắc nhở lịch trực MOD", `Bạn có lịch trực vào ngày ${duty.date}...`);
+    const userRecord = await auth.createUser({
+      email: `${username}@hotelmod.local`,
+      password: password,
+      displayName: displayName,
+      emailVerified: true,
     });
-  }, 1000 * 60 * 60 * 24); // Run once a day
-  */
+    res.json({ uid: userRecord.uid });
+  } catch (error) {
+    console.error("Error creating user:", error);
+    res.status(500).json({ message: (error as Error).message });
+  }
+});
 
-  // Vite middleware for development
-  if (process.env.NODE_ENV !== "production") {
-    console.log("Setting up Vite middleware...");
+// API to update password
+app.post("/api/users/update-password", async (req, res) => {
+  const { uid, password } = req.body;
+  try {
+    await auth.updateUser(uid, {
+      password: password
+    });
+    res.json({ status: "ok" });
+  } catch (error) {
+    console.error("Error updating password:", error);
+    res.status(500).json({ message: (error as Error).message });
+  }
+});
+
+// Vite middleware for development (only if not on Vercel/Production)
+if (process.env.NODE_ENV !== "production" && !process.env.VERCEL) {
+  const startDevServer = async () => {
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: "spa",
     });
     app.use(vite.middlewares);
-    console.log("Vite middleware ready");
-  } else {
-    console.log("Serving static files from dist...");
-    const distPath = path.join(process.cwd(), 'dist');
-    app.use(express.static(distPath));
-    app.get('*', (req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
+    app.listen(3000, "0.0.0.0", () => {
+      console.log(`Dev server running on http://localhost:3000`);
     });
-  }
-
-  app.listen(PORT, "0.0.0.0", () => {
-    console.log(`Server running on http://localhost:${PORT}`);
+  };
+  startDevServer();
+} else {
+  // Production static serving (for local production testing)
+  const distPath = path.join(process.cwd(), 'dist');
+  app.use(express.static(distPath));
+  // Note: Vercel handles the SPA fallback via vercel.json, 
+  // but we keep this for other environments.
+  app.get('*', (req, res) => {
+    if (req.path.startsWith('/api')) return;
+    res.sendFile(path.join(distPath, 'index.html'));
   });
-  } catch (error) {
-    console.error("Failed to start server:", error);
-    process.exit(1);
-  }
 }
 
-startServer();
+export default app;
